@@ -28,7 +28,7 @@ window.CL_CONFIG = {
    * 둘 중 하나만 넣어도 됩니다. 비워 두면 「곧 첫 글이 올라옵니다」 안내 카드가 나옵니다.
    * 최신 글은 견적 상담 서버(quoteApi)가 30분마다 새로 읽어 옵니다. */
   blog: {
-    naver: '',
+    naver: 'contentlabs',
     tistory: 'contentlabs',
     count: 3
   }
