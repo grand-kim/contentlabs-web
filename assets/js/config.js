@@ -29,7 +29,7 @@ window.CL_CONFIG = {
    * 최신 글은 견적 상담 서버(quoteApi)가 30분마다 새로 읽어 옵니다. */
   blog: {
     naver: '',
-    tistory: '',
+    tistory: 'contentlabs',
     count: 3
   }
 };
