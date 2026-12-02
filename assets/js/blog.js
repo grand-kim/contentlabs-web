@@ -12,7 +12,7 @@
   const count = Math.min(6, Math.max(1, +B.count || 3));
   const cats = (Array.isArray(B.categories) ? B.categories : []).map(c => String(c || '').trim()).filter(Boolean).slice(0, 12);
   // 카테고리마다 최신 1편 → 빈 자리는 남은 최신 글 (견적 서버 blog.js 의 pickByCategory 와 같은 규칙)
-  const catKey = c => String(c || '').toLowerCase().replace(/\s+/g, '');
+  const catKey = c => String(c || '').toLowerCase().replace(/\([^)]*\)/g, '').replace(/\s+/g, '');
   const pick = posts => {
     if (!cats.length || !posts) return posts;
     const used = new Set(), out = [];
