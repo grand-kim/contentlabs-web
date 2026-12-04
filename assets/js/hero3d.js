@@ -1,8 +1,9 @@
-/* 첫 화면 3D 장면 — 「교수설계부터 납품까지 한 팀이」
- * 원고지 격자 위로 제작 단계 카드 5장(교수설계 → 스토리보드 → 촬영 → 모션그래픽 → 개발·납품)이
- * 차례로 내려앉아 한 과정(1차시)으로 쌓인다. 맨 위 카드에만 라임 형광펜이 들어간다.
- * - 들어올 때 한 번만 움직이고, 그 뒤에는 멈춰 있다(마우스를 움직이면 살짝 기울어짐)
- * - 움직임 줄이기 설정이면 처음부터 쌓인 상태로 그린다
+/* 첫 화면 3D 장면 — 「모션그래픽 작업 중인 책상」
+ * 모니터 안에서 모션그래픽 툴이 실제로 돌아간다: 미리보기 창의 강의 인트로가 움직이고,
+ * 아래 타임라인의 재생 막대가 키프레임을 지나가며, 오른쪽 속성 값이 따라 바뀐다(6초 반복).
+ * 책상 위에는 키보드, 펜 태블릿, 스토리보드 메모.
+ * - 화면 안 애니메이션은 이 영역이 보일 때만 돌린다(화면 밖이면 멈춤)
+ * - 움직임 줄이기 설정이면 한 장면에서 멈춘 채로 그린다
  * - WebGL 을 못 쓰면 assets/img/hero/hero-3d.webp 정지 이미지가 그대로 보인다
  * three.js(MIT) 는 assets/vendor 에 함께 올려 둠 — 외부 CDN 에 기대지 않는다 */
 import * as THREE from '../vendor/three.module.min.js';
@@ -19,128 +20,251 @@ async function start(box) {
   catch (e) { return; }                                   // WebGL 없음 → 정지 이미지 유지
   if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (e) {} }
 
-  const INK = '#15171A', MUTED = '#8A908B', LINE = '#D9DCD2', PAPER = '#FBFBF7', LIME = '#C9F04A';
+  const LIME = '#C9F04A', SANS = '"IBM Plex Sans KR", "Noto Sans KR", sans-serif', MONO = '"IBM Plex Mono", monospace';
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  const aniso = renderer.capabilities.getMaxAnisotropy();
 
   const scene = new THREE.Scene();
-  const LOOK = new THREE.Vector3(0.05, 0.2, 0.55);
+  const LOOK = new THREE.Vector3(0.15, 1.15, 0.35);
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
-  camera.position.set(4.6, 6.4, 7.0);
+  camera.position.set(2.3, 3.0, 7.6);
   camera.lookAt(LOOK);
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xdfe2d8, 2.3));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.9);
-  sun.position.set(-4, 9, 5);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xdfe2d8, 2.2));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.8);
+  sun.position.set(-2, 10, 5);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.camera.left = -4; sun.shadow.camera.right = 4; sun.shadow.camera.top = 4; sun.shadow.camera.bottom = -4;
-  sun.shadow.radius = 6;
+  Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4 });
+  sun.shadow.radius = 8;
   sun.shadow.bias = -0.0004;
   scene.add(sun);
 
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.ShadowMaterial({ opacity: 0.1 }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.ShadowMaterial({ opacity: 0.06 }));
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
 
-  /* 원고지 격자: 바닥에 깔린 칸 (얇은 선) */
-  const grid = new THREE.Group();
-  const gmat = new THREE.LineBasicMaterial({ color: 0x9aa096, transparent: true, opacity: 0.28 });
-  const N = 8, S = 0.62, half = (N * S) / 2;
-  const pts = [];
-  for (let i = 0; i <= N; i++) {
-    const p = -half + i * S;
-    pts.push(new THREE.Vector3(p, 0.001, -half), new THREE.Vector3(p, 0.001, half));
-    pts.push(new THREE.Vector3(-half, 0.001, p), new THREE.Vector3(half, 0.001, p));
-  }
-  grid.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), gmat));
-  grid.position.set(0, 0, 0.2);
-  scene.add(grid);
-
-  /* 카드 앞면 그림 (캔버스 텍스처) */
-  const W = 1024, H = 704;
-  function face(no, title, draw, top) {
-    const c = document.createElement('canvas'); c.width = W; c.height = H;
-    const g = c.getContext('2d');
-    g.fillStyle = PAPER; g.fillRect(0, 0, W, H);
-    g.strokeStyle = LINE; g.lineWidth = 4; g.strokeRect(2, 2, W - 4, H - 4);
-    g.font = '500 44px "IBM Plex Mono", monospace'; g.fillStyle = MUTED; g.textBaseline = 'alphabetic';
-    g.fillText(no, 64, 104);
-    g.font = '600 58px "IBM Plex Sans KR", "Noto Sans KR", sans-serif'; g.fillStyle = INK;
-    const tx = 160;
-    if (top) {                                            // 형광펜: 맨 위 카드 제목에만
-      const w = g.measureText(title).width;
-      g.fillStyle = LIME; g.fillRect(tx - 8, 72, w + 16, 40);
-      g.fillStyle = INK;
-    }
-    g.fillText(title, tx, 104);
-    g.strokeStyle = LINE; g.lineWidth = 3; g.beginPath(); g.moveTo(64, 148); g.lineTo(W - 64, 148); g.stroke();
-    g.save(); g.translate(64, 188); draw(g, W - 128, H - 252); g.restore();
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy();
-    return t;
-  }
-  const ln = (g, x1, y1, x2, y2, w = 4, col = '#C2C6BD') => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); };
+  const mat = (color, rough = 0.6, metal = 0) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
+  const tex = c => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; return t; };
+  const cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
   const rr = (g, x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
+  function addBox(parent, w, h, d, m, x, y, z, shadow = true) {
+    const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+    o.position.set(x, y, z); o.castShadow = shadow; o.receiveShadow = true; parent.add(o); return o;
+  }
+  function topFace(parent, w, d, map, y) {                 // 상자 윗면에 그림 붙이기 (그림 위쪽 = 안쪽)
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ map, roughness: 0.75 }));
+    p.rotation.x = -Math.PI / 2; p.position.y = y; p.receiveShadow = true; parent.add(p); return p;
+  }
 
-  const CARDS = [
-    ['01', '교수설계', (g, w, h) => {                        // 원고지 칸 + 학습목표 줄
-      const s = 44, cols = Math.floor(w / s), rows = 4;
-      g.strokeStyle = '#D3D7CC'; g.lineWidth = 2;
-      for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) g.strokeRect(k * s, r * (s + 14), s, s);
-      for (let i = 0; i < 3; i++) ln(g, 0, 300 + i * 52, w * (0.92 - i * 0.18), 300 + i * 52, 10);
-    }],
-    ['02', '스토리보드', (g, w, h) => {                      // 장면 칸 3개 + 설명 줄
-      const fw = (w - 48) / 3;
-      for (let i = 0; i < 3; i++) {
-        g.strokeStyle = '#B9BEB4'; g.lineWidth = 4; rr(g, i * (fw + 24), 0, fw, fw * 0.62, 12); g.stroke();
-        ln(g, i * (fw + 24), fw * 0.62 + 44, i * (fw + 24) + fw * 0.85, fw * 0.62 + 44, 9);
-        ln(g, i * (fw + 24), fw * 0.62 + 84, i * (fw + 24) + fw * 0.55, fw * 0.62 + 84, 9);
-      }
-    }],
-    ['03', '촬영', (g, w, h) => {                            // 뷰파인더 모서리 + 인물 실루엣
-      const x = 40, y = 0, fw = w - 80, fh = h - 20, k = 56;
-      g.strokeStyle = '#8F958C'; g.lineWidth = 6;
-      [[x, y, 1, 1], [x + fw, y, -1, 1], [x, y + fh, 1, -1], [x + fw, y + fh, -1, -1]].forEach(([px, py, dx, dy]) => {
-        g.beginPath(); g.moveTo(px, py + dy * k); g.lineTo(px, py); g.lineTo(px + dx * k, py); g.stroke(); });
-      g.fillStyle = '#D6D9D0'; g.beginPath(); g.arc(x + fw / 2, y + fh * 0.4, 62, 0, Math.PI * 2); g.fill();
-      rr(g, x + fw / 2 - 130, y + fh * 0.4 + 82, 260, 140, 70); g.fill();
-      g.fillStyle = '#C2453D'; g.beginPath(); g.arc(x + 44, y + 44, 12, 0, Math.PI * 2); g.fill();
-    }],
-    ['04', '모션그래픽', (g, w, h) => {                       // 키프레임 곡선
-      g.strokeStyle = '#8F958C'; g.lineWidth = 7; g.lineCap = 'round';
-      g.beginPath(); g.moveTo(0, h - 40); g.bezierCurveTo(w * 0.3, h - 40, w * 0.35, 20, w * 0.62, 40); g.bezierCurveTo(w * 0.82, 52, w * 0.86, h * 0.5, w, h * 0.42); g.stroke();
-      g.fillStyle = INK; [[0, h - 40], [w * 0.62, 40], [w, h * 0.42]].forEach(([px, py]) => { g.save(); g.translate(px, py); g.rotate(Math.PI / 4); g.fillRect(-12, -12, 24, 24); g.restore(); });
-      ln(g, 0, h + 20, w, h + 20, 3, '#D3D7CC');
-    }],
-    ['05', '1차시 완성', (g, w, h) => {                        // 완성된 강의 화면 (재생 막대)
-      g.fillStyle = '#1E2220'; rr(g, 0, 0, w, h - 56, 14); g.fill();
-      g.fillStyle = '#F5F6F0'; g.font = '600 46px "IBM Plex Sans KR", sans-serif'; g.fillText('직장 내 괴롭힘 예방교육', 52, 110);
-      g.fillStyle = '#9BA29C'; g.font = '400 34px "IBM Plex Sans KR", sans-serif'; g.fillText('교수설계 · 촬영 · 모션그래픽 · 검수 완료', 52, 166);
-      g.fillStyle = 'rgba(255,255,255,.22)'; rr(g, 52, h - 120, w - 104, 10, 5); g.fill();
-      g.fillStyle = LIME; rr(g, 52, h - 120, (w - 104) * 0.38, 10, 5); g.fill();
-      g.beginPath(); g.arc(52 + (w - 104) * 0.38, h - 115, 16, 0, Math.PI * 2); g.fill();
-      const px = w * 0.8, py = h * 0.5; g.fillStyle = 'rgba(255,255,255,.12)'; g.beginPath(); g.arc(px, py, 64, 0, Math.PI * 2); g.fill();
-      g.fillStyle = '#F5F6F0'; g.beginPath(); g.moveTo(px - 18, py - 28); g.lineTo(px + 30, py); g.lineTo(px - 18, py + 28); g.closePath(); g.fill();
-    }, true]
+  /* ───────── 모니터 화면: 모션그래픽 툴 (매 프레임 다시 그림) ───────── */
+  const SW = 1600, SH = 1000, LOOP = 6;
+  const [sc, g] = cv(SW, SH);
+  const screenTex = tex(sc);
+  const clamp = v => Math.max(0, Math.min(1, v));
+  const ease = v => 1 - Math.pow(1 - v, 3);
+  const prog = (t, a, b) => ease(clamp((t - a) / (b - a)));
+
+  const PV = { x: 76, y: 64, w: 992, h: 558 };             // 미리보기 (16:9)
+  const TL = { x: 300, x2: 1560, y: 664 };                 // 타임라인 눈금 구간
+  const tx = s => TL.x + (TL.x2 - TL.x) * (s / LOOP);
+  const LAYERS = [                                         // 이름, 시작, 끝, 키프레임
+    ['배경', 0, 6, [0, 5.2]],
+    ['원형', 0.3, 6, [0.3, 1.0, 5.2]],
+    ['라벨', 0.6, 6, [0.6, 1.1]],
+    ['제목', 0.8, 6, [0.8, 1.6, 5.2, 5.9]],
+    ['밑줄', 1.4, 6, [1.4, 2.2]],
+    ['부제', 2.0, 6, [2.0, 2.6]],
+    ['아이콘', 2.6, 6, [2.6, 3.0, 3.4]],
   ];
+  const SEL = 3;                                           // 선택된 레이어: 제목
 
-  const CW = 3.3, CD = 2.27, CT = 0.045;                  // 카드 크기 (A4 가로 비율에 가깝게)
-  const edge = new THREE.MeshStandardMaterial({ color: 0xeef0e8, roughness: 0.9 });
-  const cards = CARDS.map(([no, title, draw, top], i) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(CW, CT, CD), edge);   // 종이 두께
-    m.castShadow = true; m.receiveShadow = true;
-    const front = new THREE.Mesh(new THREE.PlaneGeometry(CW, CD), new THREE.MeshStandardMaterial({ map: face(no, title, draw, top), roughness: 0.82 }));
-    front.rotation.x = -Math.PI / 2; front.position.y = CT / 2 + 0.001; front.receiveShadow = true;   // 윗면 그림: 위쪽이 화면 안쪽
-    m.add(front);
-    const rest = { x: -0.4 + i * 0.12, y: 0.04 + i * 0.12, z: -1.25 + i * 0.64, ry: 0.05 - i * 0.025 };   // 아래 카드의 제목 줄이 보이도록 앞쪽으로 조금씩 밀어 쌓음
-    m.userData.rest = rest;
-    scene.add(m);
-    return m;
-  });
+  function drawScreen(t) {
+    g.fillStyle = '#141615'; g.fillRect(0, 0, SW, SH);
+    // 위쪽 막대
+    g.fillStyle = '#1C1F1E'; g.fillRect(0, 0, SW, 44);
+    ['#3A3F3C', '#3A3F3C', '#3A3F3C'].forEach((c, i) => { g.fillStyle = c; g.beginPath(); g.arc(24 + i * 22, 22, 6, 0, 7); g.fill(); });
+    g.font = `500 20px ${MONO}`; g.fillStyle = '#8A918C'; g.textBaseline = 'middle';
+    g.fillText('01차시_인트로  —  모션그래픽', 104, 23);
+    const sec = Math.floor(t), fr = Math.floor((t % 1) * 30);
+    g.fillStyle = LIME; g.textAlign = 'right'; g.fillText(`00:00:0${sec}:${String(fr).padStart(2, '0')}`, SW - 24, 23); g.textAlign = 'left';
+    // 왼쪽 도구 줄
+    for (let i = 0; i < 6; i++) { g.fillStyle = i === 1 ? '#2E3330' : '#1F2321'; rr(g, 18, 70 + i * 52, 38, 38, 8); g.fill();
+      g.strokeStyle = i === 1 ? LIME : '#59605B'; g.lineWidth = 3; g.strokeRect(29, 81 + i * 52, 16, 16); }
+
+    drawPreview(t);
+    drawProps(t);
+    drawTimeline(t);
+  }
+
+  function drawPreview(t) {
+    const { x, y, w, h } = PV;
+    const out = 1 - prog(t, 5.2, 5.9);                     // 끝에서 사라짐
+    g.save(); rr(g, x, y, w, h, 6); g.clip();
+    g.fillStyle = '#F4F5EF'; g.fillRect(x, y, w, h);
+    // 큰 원 (라임)
+    const cs = prog(t, 0.3, 1.0) * out;
+    g.fillStyle = LIME; g.beginPath(); g.arc(x + w * 0.80, y + h * 0.46, 210 * cs, 0, 7); g.fill();
+    g.strokeStyle = '#15171A'; g.lineWidth = 3; g.beginPath(); g.arc(x + w * 0.80, y + h * 0.46, 250 * cs, -0.6, 1.9); g.stroke();
+    // 라벨
+    const la = prog(t, 0.6, 1.1) * out;
+    g.globalAlpha = la; g.fillStyle = '#15171A'; rr(g, x + 72, y + 120 - (1 - la) * 20, 132, 44, 22); g.fill();
+    g.fillStyle = '#F4F5EF'; g.font = `600 22px ${SANS}`; g.textBaseline = 'middle'; g.fillText('제 1 차시', x + 96, y + 143 - (1 - la) * 20);
+    // 제목 (선택된 레이어)
+    const ta = prog(t, 0.8, 1.6) * out, tdx = (1 - ta) * -60;
+    g.globalAlpha = ta; g.fillStyle = '#15171A'; g.font = `700 62px ${SANS}`; g.textBaseline = 'alphabetic';
+    g.fillText('직장 내 괴롭힘', x + 72 + tdx, y + 252); g.fillText('예방교육', x + 72 + tdx, y + 332);
+    // 밑줄
+    const ua = prog(t, 1.4, 2.2) * out;
+    g.globalAlpha = out; g.fillStyle = LIME; g.fillRect(x + 72, y + 352, 250 * ua, 12); g.fillStyle = '#15171A'; g.fillRect(x + 72, y + 364, 250 * ua, 3);
+    // 부제
+    const sa = prog(t, 2.0, 2.6) * out;
+    g.globalAlpha = sa; g.fillStyle = '#5B615C'; g.font = `500 26px ${SANS}`; g.fillText('존중하는 일터를 위한 첫걸음', x + 72, y + 420 + (1 - sa) * 14);
+    // 아이콘 세 개
+    [0, 1, 2].forEach(i => {
+      const a = prog(t, 2.6 + i * 0.2, 3.0 + i * 0.2) * out, cx = x + 96 + i * 76, cy = y + 486, r = 24 * a;
+      g.globalAlpha = Math.min(1, a * 1.5); g.fillStyle = ['#15171A', '#FFFFFF', '#15171A'][i];
+      if (i === 1) { g.strokeStyle = '#15171A'; g.lineWidth = 3; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill(); g.stroke(); }
+      else if (i === 0) { rr(g, cx - r, cy - r, r * 2, r * 2, 6); g.fill(); }
+      else { g.beginPath(); g.moveTo(cx, cy - r); g.lineTo(cx + r, cy + r); g.lineTo(cx - r, cy + r); g.closePath(); g.fill(); }
+    });
+    g.globalAlpha = 1;
+    // 안전 영역 점선
+    g.setLineDash([8, 8]); g.strokeStyle = 'rgba(21,23,26,.18)'; g.lineWidth = 2; g.strokeRect(x + 40, y + 30, w - 80, h - 60); g.setLineDash([]);
+    // 선택 상자 (제목)
+    if (ta > 0.05) {
+      const bx = x + 60 + tdx, by = y + 196, bw = 470, bh = 150;
+      g.globalAlpha = ta; g.strokeStyle = '#3B82F6'; g.lineWidth = 2; g.strokeRect(bx, by, bw, bh);
+      g.fillStyle = '#FFFFFF';
+      [[bx, by], [bx + bw, by], [bx, by + bh], [bx + bw, by + bh], [bx + bw / 2, by], [bx + bw / 2, by + bh]].forEach(([px, py]) => {
+        g.fillRect(px - 6, py - 6, 12, 12); g.strokeRect(px - 6, py - 6, 12, 12); });
+      g.globalAlpha = 1;
+    }
+    g.restore();
+  }
+
+  function drawProps(t) {
+    const x = 1092, y = 64, w = 484;
+    g.fillStyle = '#1B1E1D'; rr(g, x, y, w, 558, 8); g.fill();
+    g.textBaseline = 'middle'; g.font = `600 24px ${SANS}`; g.fillStyle = '#E8EAE4'; g.fillText('제목', x + 24, y + 36);
+    g.font = `500 18px ${MONO}`; g.fillStyle = '#6E756F'; g.textAlign = 'right'; g.fillText('텍스트 레이어', x + w - 24, y + 37); g.textAlign = 'left';
+    g.fillStyle = '#2A2E2C'; g.fillRect(x + 24, y + 64, w - 48, 2);
+    const ta = prog(t, 0.8, 1.6) * (1 - prog(t, 5.2, 5.9));
+    const rows = [
+      ['위치 X', (-60 * (1 - ta) + 148).toFixed(0), ta],
+      ['위치 Y', '252', 1],
+      ['크기', `${(90 + 10 * ta).toFixed(0)}%`, 0.9 + 0.1 * ta],
+      ['투명도', `${(100 * ta).toFixed(0)}%`, ta],
+      ['회전', '0°', 0],
+    ];
+    rows.forEach(([k, v, p], i) => {
+      const ry = y + 104 + i * 54;
+      g.font = `500 21px ${SANS}`; g.fillStyle = '#A3AAA4'; g.fillText(k, x + 24, ry);
+      g.font = `500 21px ${MONO}`; g.fillStyle = i === 0 || i === 3 ? LIME : '#D7DAD3'; g.textAlign = 'right'; g.fillText(v, x + w - 24, ry); g.textAlign = 'left';
+      g.fillStyle = '#2A2E2C'; rr(g, x + 150, ry - 4, 200, 8, 4); g.fill();
+      g.fillStyle = i === 0 || i === 3 ? LIME : '#59605B'; rr(g, x + 150, ry - 4, 200 * clamp(p), 8, 4); g.fill();
+    });
+    // 이징 그래프
+    const gx = x + 24, gy = y + 380, gw = w - 48, gh = 150;
+    g.fillStyle = '#141615'; rr(g, gx, gy, gw, gh, 6); g.fill();
+    g.font = `500 17px ${SANS}`; g.fillStyle = '#6E756F'; g.fillText('속도 곡선', gx + 14, gy + 22);
+    g.strokeStyle = '#2A2E2C'; g.lineWidth = 1; for (let i = 1; i < 4; i++) { g.beginPath(); g.moveTo(gx + gw * i / 4, gy + 40); g.lineTo(gx + gw * i / 4, gy + gh - 12); g.stroke(); }
+    const P = u => [gx + 20 + (gw - 40) * u, gy + gh - 18 - (gh - 62) * ease(u)];
+    g.strokeStyle = '#D7DAD3'; g.lineWidth = 3; g.beginPath(); for (let u = 0; u <= 1.001; u += 0.04) { const [px, py] = P(u); u ? g.lineTo(px, py) : g.moveTo(px, py); } g.stroke();
+    const u = clamp((t - 0.8) / 0.8), [dx, dy] = P(u);
+    g.fillStyle = LIME; g.beginPath(); g.arc(dx, dy, 9, 0, 7); g.fill();
+  }
+
+  function drawTimeline(t) {
+    const y = TL.y;
+    g.fillStyle = '#1B1E1D'; g.fillRect(0, y - 24, SW, SH - y + 24);
+    // 눈금
+    g.font = `500 17px ${MONO}`; g.textBaseline = 'middle'; g.fillStyle = '#6E756F';
+    for (let s = 0; s <= LOOP * 2; s++) {
+      const px = tx(s / 2); g.fillStyle = '#3A3F3C'; g.fillRect(px, y + 2, 2, s % 2 ? 8 : 14);
+      if (s % 2 === 0) { g.fillStyle = '#6E756F'; g.fillText(`${s / 2}s`, px + 6, y + 10); }
+    }
+    g.fillStyle = '#2A2E2C'; g.fillRect(24, y + 30, SW - 48, 2);
+    // 레이어 줄
+    LAYERS.forEach(([name, a, b, keys], i) => {
+      const ry = y + 46 + i * 41, sel = i === SEL;
+      if (sel) { g.fillStyle = '#242826'; g.fillRect(24, ry - 4, SW - 48, 38); }
+      g.fillStyle = sel ? LIME : '#59605B'; g.fillRect(36, ry + 8, 14, 14);
+      g.font = `500 20px ${SANS}`; g.fillStyle = sel ? '#F1F3EC' : '#A3AAA4'; g.fillText(name, 66, ry + 16);
+      g.fillStyle = sel ? 'rgba(201,240,74,.22)' : '#2B302D'; rr(g, tx(a), ry + 4, tx(b) - tx(a), 24, 5); g.fill();
+      keys.forEach(k => {
+        const px = tx(k), on = t >= k;
+        g.save(); g.translate(px, ry + 16); g.rotate(Math.PI / 4);
+        g.fillStyle = on ? (sel ? LIME : '#E8EAE4') : '#59605B'; g.fillRect(-7, -7, 14, 14); g.restore();
+      });
+    });
+    // 재생 막대
+    const px = tx(t);
+    g.fillStyle = LIME; g.fillRect(px - 1.5, y - 6, 3, SH - y + 6);
+    g.beginPath(); g.moveTo(px - 11, y - 18); g.lineTo(px + 11, y - 18); g.lineTo(px + 11, y - 4); g.lineTo(px, y + 6); g.lineTo(px - 11, y - 4); g.closePath(); g.fill();
+  }
+
+  /* ───────── 모니터 ───────── */
+  const desk = new THREE.Group(); scene.add(desk);
+  const mon = new THREE.Group(); desk.add(mon);
+  const MW = 3.36, MH = 2.1, dark = mat(0x1E2120, 0.45, 0.2), alu = mat(0xC9CCC5, 0.35, 0.6);
+  addBox(mon, MW + 0.1, MH + 0.1, 0.07, dark, 0, 0, 0);                         // 테두리
+  addBox(mon, MW * 0.6, MH * 0.6, 0.12, mat(0xD8DBD4, 0.5, 0.3), 0, 0, -0.08);  // 뒤판
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(MW, MH), new THREE.MeshBasicMaterial({ map: screenTex, toneMapped: false }));
+  screen.position.z = 0.036; mon.add(screen);
+  mon.position.set(0, 1.86, -0.35);
+  const neck = addBox(desk, 0.26, 1.2, 0.08, alu, 0, 0.62, -0.62); neck.rotation.x = -0.12;
+  addBox(desk, 1.05, 0.035, 0.66, alu, 0, 0.018, -0.5);                         // 받침
+  desk.rotation.y = -0.1;
+
+  /* ───────── 키보드 ───────── */
+  const [kc, kg] = cv(1024, 340);
+  kg.fillStyle = '#E4E6DF'; kg.fillRect(0, 0, 1024, 340);
+  for (let r = 0; r < 5; r++) for (let k = 0; k < 15; k++) {
+    let kx = 22 + k * 66 + (r % 2) * 16, kw = 56;
+    if (r === 4) { if (k > 9) continue; if (k === 3) kw = 56 * 4 + 30; if (k > 3) kx += 56 * 3 + 30; }
+    if (kx + kw > 1004) continue;
+    kg.fillStyle = '#FBFBF7'; rr(kg, kx, 20 + r * 63, kw, 54, 8); kg.fill();
+    kg.fillStyle = 'rgba(0,0,0,.06)'; kg.fillRect(kx + 4, 20 + r * 63 + 48, kw - 8, 6);
+  }
+  const kb = new THREE.Group(); scene.add(kb);
+  addBox(kb, 2.4, 0.07, 0.8, mat(0xDADDD5, 0.7), 0, 0.035, 0);
+  topFace(kb, 2.36, 0.76, tex(kc), 0.071);
+  kb.position.set(-0.25, 0, 1.25); kb.rotation.y = -0.08;
+
+  /* ───────── 펜 태블릿 + 펜 ───────── */
+  const [tc, tg] = cv(640, 440);
+  tg.fillStyle = '#25282A'; tg.fillRect(0, 0, 640, 440);
+  tg.strokeStyle = '#3D4240'; tg.lineWidth = 4; rr(tg, 70, 50, 520, 340, 10); tg.stroke();
+  [[90, 70], [570, 70], [90, 370], [570, 370]].forEach(([px, py]) => { tg.fillStyle = '#4A504D'; tg.beginPath(); tg.arc(px, py, 5, 0, 7); tg.fill(); });
+  for (let i = 0; i < 4; i++) { tg.fillStyle = '#353A37'; rr(tg, 20, 90 + i * 70, 30, 50, 6); tg.fill(); }
+  const tb = new THREE.Group(); scene.add(tb);
+  addBox(tb, 1.2, 0.035, 0.82, mat(0x25282A, 0.55), 0, 0.018, 0);
+  topFace(tb, 1.2, 0.82, tex(tc), 0.0365);
+  const pen = new THREE.Group(); tb.add(pen);
+  const penBody = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.03, 0.82, 20), mat(0x1A1C1B, 0.4));
+  penBody.castShadow = true; pen.add(penBody);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.031, 0.031, 0.08, 20), mat(LIME, 0.5)); band.position.y = 0.18; pen.add(band);
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.09, 20), mat(0x9AA096, 0.4)); tip.position.y = -0.455; tip.rotation.x = Math.PI; pen.add(tip);
+  pen.rotation.set(0, 0.5, Math.PI / 2); pen.position.set(0.05, 0.075, 0.05);
+  tb.position.set(1.95, 0, 1.15); tb.rotation.y = -0.28;
+
+  /* ───────── 스토리보드 메모 ───────── */
+  const [nc, ng] = cv(400, 400);
+  ng.fillStyle = LIME; ng.fillRect(0, 0, 400, 400);
+  ng.fillStyle = '#15171A'; ng.font = `700 46px ${SANS}`; ng.fillText('스토리보드', 34, 82);
+  ng.font = `500 34px ${SANS}`; ng.fillText('#3 장면 확정', 34, 140);
+  ng.strokeStyle = '#15171A'; ng.lineWidth = 4; ng.strokeRect(34, 186, 150, 100); ng.strokeRect(214, 186, 150, 100);
+  ng.beginPath(); ng.moveTo(184, 236); ng.lineTo(214, 236); ng.stroke();
+  ng.fillRect(34, 320, 260, 8);
+  const note = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.008, 0.62), mat(0xC9F04A, 0.8));
+  note.castShadow = true; note.receiveShadow = true;
+  topFace(note, 0.62, 0.62, tex(nc), 0.0045);
+  note.position.set(-2.05, 0.004, 0.95); note.rotation.y = 0.22; scene.add(note);
 
   /* 크기 맞추기 */
   function fit() {
@@ -148,54 +272,53 @@ async function start(box) {
     const w = Math.max(1, r.width), h = Math.max(1, r.height);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    camera.fov = w / h < 1 ? 38 : 30;                    // 세로로 좁은 화면은 조금 넓게
+    const hf = 39 * Math.PI / 180;                       // 가로 화각을 일정하게 유지 → 좁은 화면에서도 책상 전체가 보임
+    camera.fov = Math.min(46, 2 * Math.atan(Math.tan(hf / 2) / camera.aspect) * 180 / Math.PI);
     camera.updateProjectionMatrix();
   }
   fit();
   box.appendChild(canvas);
   new ResizeObserver(() => { fit(); render(); }).observe(box);
 
-  /* 들어오는 움직임: 위에서 차례로 내려앉음 (한 번만) */
-  const ease = t => 1 - Math.pow(1 - t, 3);
-  const T0 = performance.now(), STAG = 170, DUR = 900;
-  function place(now) {
-    let done = true;
-    cards.forEach((m, i) => {
-      const r = m.userData.rest;
-      const t = reduce ? 1 : Math.min(1, Math.max(0, (now - T0 - 250 - i * STAG) / DUR));
-      if (t < 1) done = false;
-      const e = ease(t);
-      m.position.set(r.x - (1 - e) * 0.6, r.y + (1 - e) * 2.6, r.z + (1 - e) * 0.4);
-      m.rotation.set((1 - e) * -0.35, r.ry + (1 - e) * 0.25, (1 - e) * 0.12);
-      m.visible = t > 0;
-    });
-    return done;
-  }
-
-  /* 마우스에 따라 살짝 기울어짐 (±4°) — 움직임 줄이기면 꺼짐 */
-  const group = { x: 0, y: 0, tx: 0, ty: 0 };
+  /* 마우스에 따라 살짝 시점 이동 — 움직임 줄이기면 꺼짐 */
+  const pt = { x: 0, y: 0, tx: 0, ty: 0 };
   if (!reduce && matchMedia('(pointer:fine)').matches) {
     document.getElementById('hero').addEventListener('pointermove', e => {
-      group.tx = (e.clientX / innerWidth - 0.5) * 0.1; group.ty = (e.clientY / innerHeight - 0.5) * 0.06; kick();
+      pt.tx = (e.clientX / innerWidth - 0.5) * 0.1; pt.ty = (e.clientY / innerHeight - 0.5) * 0.06;
     });
   }
   const base = camera.position.clone();
   function render() {
-    camera.position.set(base.x + group.x * 6, base.y - group.y * 4, base.z - group.x * 4);
+    camera.position.set(base.x + pt.x * 6, base.y - pt.y * 4, base.z - pt.x * 2);
     camera.lookAt(LOOK);
     renderer.render(scene, camera);
   }
 
-  let running = false, visible = true;
-  new IntersectionObserver(es => { visible = es[0].isIntersecting; if (visible) kick(); }).observe(box);
-  function loop(now) {
-    const settled = place(now);
-    group.x += (group.tx - group.x) * 0.08; group.y += (group.ty - group.y) * 0.08;
-    const still = Math.abs(group.tx - group.x) < 1e-4 && Math.abs(group.ty - group.y) < 1e-4;
-    render();
-    if (visible && !(settled && still)) requestAnimationFrame(loop); else running = false;  // 멈추면 그리기 중단
+  /* 들어올 때: 모니터가 살짝 떠올랐다 자리 잡음 (한 번) */
+  const T0 = performance.now();
+  const monY = mon.position.y;
+  function enter(now) {
+    const e = reduce ? 1 : ease(clamp((now - T0 - 150) / 900));
+    desk.position.y = (1 - e) * -0.25; desk.rotation.y = -0.1 + (1 - e) * 0.18;
+    mon.position.y = monY;
   }
-  function kick() { if (!running) { running = true; requestAnimationFrame(loop); } }
-  kick();
+
+  if (reduce) { drawScreen(3.6); screenTex.needsUpdate = true; enter(0); render(); box.classList.add('ready'); return; }
+
+  let visible = true, running = false, last = 0;
+  new IntersectionObserver(es => { visible = es[0].isIntersecting; if (visible && !running) { running = true; requestAnimationFrame(loop); } }).observe(box);
+  function loop(now) {
+    if (!visible || document.hidden) { running = false; return; }
+    if (now - last > 33) {                                 // 화면 그림은 초당 30번
+      drawScreen(((now - T0) / 1000) % LOOP); screenTex.needsUpdate = true; last = now;
+    }
+    enter(now);
+    pt.x += (pt.tx - pt.x) * 0.08; pt.y += (pt.ty - pt.y) * 0.08;
+    render();
+    requestAnimationFrame(loop);
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && visible && !running) { running = true; requestAnimationFrame(loop); } });
+  drawScreen(0); screenTex.needsUpdate = true;
+  running = true; requestAnimationFrame(loop);
   box.classList.add('ready');                            // 정지 이미지 → 3D 로 교체
 }
