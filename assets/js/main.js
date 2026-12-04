@@ -20,7 +20,7 @@
   document.querySelectorAll('.biz').forEach(b => b.addEventListener('click', () => {
     const m = M[+b.dataset.m];
     body.innerHTML = `<span class="st ${m.st[0]}">${m.st[1]}</span>
-      <p class="eyebrow">BUSINESS ${m.no}</p><h3 id="dlgT">${m.t}</h3><p style="color:var(--muted)">${m.d}</p>
+      <p class="eyebrow">사업영역 ${m.no}</p><h3 id="dlgT">${m.t}</h3><p style="color:var(--muted)">${m.d}</p>
       <ul>${m.l.map(x=>`<li>${x}</li>`).join('')}</ul>`;
     dlg.showModal();
   }));
@@ -100,7 +100,7 @@ print(total([3, 5, 7]))</pre>
         detail = document.getElementById('detail'), prog = document.getElementById('prog');
   let grp = '';
   S.forEach((s, i) => {
-    if (s.g !== grp) { grp = s.g; tabs.insertAdjacentHTML('beforeend', `<p class="grp">${grp}</p>`); }
+    if (s.g !== grp) { grp = s.g; tabs.insertAdjacentHTML('beforeend', `<p class="grp">${({SOLUTION:'솔루션',INTERACTIVE:'인터랙티브'})[grp] || grp}</p>`); }
     tabs.insertAdjacentHTML('beforeend', `<button class="tab" role="tab" id="t${i}" data-i="${i}">${s.n}<small>${String(i+1).padStart(2,'0')}</small></button>`);
     prog.insertAdjacentHTML('beforeend', `<button aria-label="${s.n} 보기" data-i="${i}"><i></i></button>`);
   });
@@ -130,7 +130,7 @@ print(total([3, 5, 7]))</pre>
     clearInterval(shotTimer);
     stage.innerHTML = `<div class="fade" style="width:100%;display:grid;place-items:center">${s.shots ? shotsHTML(s) : V[s.v]}</div>`;
     if (s.shots) startShots(s);
-    detail.innerHTML = `<div class="fade" style="display:grid;gap:12px"><span class="kind">${s.k}</span><h3>${s.h}</h3><p>${s.p}</p><ul>${s.tags.map(x=>`<li>${x}</li>`).join('')}</ul>${s.x ? `<button class="btn primary try" type="button" data-ix="${s.x}">직접 체험하기<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></button>` : ''}${s.d ? `<button class="btn primary try" type="button" data-demo="${s.d}">데모 체험하기<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></button>` : ''}</div>`;
+    detail.innerHTML = `<div class="fade" style="display:grid;gap:12px"><span class="kind">${s.k}</span><h3>${s.h}</h3><p>${s.p}</p><ul>${s.tags.map(x=>`<li>${x}</li>`).join('')}</ul>${s.x ? `<button class="btn ghost try" type="button" data-ix="${s.x}">직접 체험하기<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></button>` : ''}${s.d ? `<button class="btn ghost try" type="button" data-demo="${s.d}">데모 체험하기<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></button>` : ''}</div>`;
     stage.classList.toggle('can-try', !!s.x); stage.dataset.ix = s.x || '';
     tabs.querySelectorAll('.tab').forEach(t => { const on = +t.dataset.i === i; t.classList.toggle('on', on); t.setAttribute('aria-selected', on); });
     prog.querySelectorAll('button[data-i]').forEach(b => { const j = +b.dataset.i; b.classList.toggle('done', j < i); b.firstChild.style.width = j < i ? '100%' : '0'; });
@@ -221,10 +221,10 @@ print(total([3, 5, 7]))</pre>
     const d = DEMO[key] || {}, mail = (window.CL_CONFIG || {}).contactEmail || '';
     const acct = (d.id || d.pw) ? `<dl class="demo-acct">${d.id ? `<div><dt>아이디</dt><dd><code>${esc(d.id)}</code><button type="button" class="copy" data-copy="${esc(d.id)}">복사</button></dd></div>` : ''}${d.pw ? `<div><dt>비밀번호</dt><dd><code>${esc(d.pw)}</code><button type="button" class="copy" data-copy="${esc(d.pw)}">복사</button></dd></div>` : ''}</dl>` : '';
     body.innerHTML = d.url
-      ? `<span class="st live">데모 운영 중</span><p class="eyebrow">DEMO · ${esc(s.h)}</p><h3 id="dlgT">${esc(s.h)} 데모 체험</h3>
+      ? `<span class="st live">데모 운영 중</span><p class="eyebrow">데모 · ${esc(s.h)}</p><h3 id="dlgT">${esc(s.h)} 데모 체험</h3>
          <p style="color:var(--muted)">${esc(d.note || '체험용 환경입니다. 입력한 내용은 주기적으로 초기화됩니다.')}</p>${acct}
          <a class="btn primary" href="${esc(d.url)}" target="_blank" rel="noopener">데모 열기 (새 창)</a>`
-      : `<span class="st beta">데모 준비 중</span><p class="eyebrow">DEMO · ${esc(s.h)}</p><h3 id="dlgT">${esc(s.h)} 데모 신청</h3>
+      : `<span class="st beta">데모 준비 중</span><p class="eyebrow">데모 · ${esc(s.h)}</p><h3 id="dlgT">${esc(s.h)} 데모 신청</h3>
          <p style="color:var(--muted)">체험용 환경을 준비하고 있습니다. 신청하시면 담당자가 체험 계정과 함께 안내해 드립니다.</p>
          <div style="display:flex;gap:10px;flex-wrap:wrap">${mail ? `<a class="btn primary" href="mailto:${esc(mail)}?subject=${encodeURIComponent('[데모 신청] ' + s.h)}&body=${encodeURIComponent('기관(회사)명:\n담당자 성함:\n연락처:\n체험 목적:')}">메일로 데모 신청</a>` : ''}<button class="btn ghost" type="button" data-quote>견적 문의로 상담하기</button></div>`;
     dlg.showModal();
@@ -271,41 +271,4 @@ print(total([3, 5, 7]))</pre>
 
   /* ---------- deck button / form ---------- */
 
-  /* ---------- cursor ---------- */
-  const cur$ = document.getElementById('cursor');
-  if (!reduce && matchMedia('(pointer:fine)').matches) {
-    addEventListener('pointermove', e => { cur$.style.opacity = 1; cur$.style.transform = `translate(${e.clientX}px,${e.clientY}px)`; });
-    document.addEventListener('pointerover', e => cur$.classList.toggle('big', !!e.target.closest('a,button,label,input,textarea,select')));
-    document.addEventListener('pointerleave', () => cur$.style.opacity = 0);
-  }
-
-  /* ---------- hero field: 원고지 격자처럼 늘어선 점, 포인터 근처가 라임으로 켜짐 ---------- */
-  const cv = document.getElementById('field'), ctx = cv.getContext('2d');
-  let W, H, dpr, mx = -999, my = -999, pts = [];
-  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-  function size() {
-    dpr = Math.min(2, devicePixelRatio || 1); const r = cv.getBoundingClientRect();
-    W = r.width; H = r.height; cv.width = W*dpr; cv.height = H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0);
-    pts = []; const g = W < 600 ? 26 : 34;
-    for (let y = g/2; y < H; y += g) for (let x = g/2; x < W; x += g) pts.push([x, y]);
-  }
-  function draw(now) {
-    ctx.clearRect(0,0,W,H);
-    const dot = css('--dot'), lime = css('--lime'), ink = css('--ink');
-    const t = (now||0) / 1000;
-    for (const [x, y] of pts) {
-      const d = Math.hypot(x - mx, y - my);
-      const near = Math.max(0, 1 - d / 160);
-      const wave = reduce ? 0 : (Math.sin(x*0.012 + y*0.008 + t*1.2) + 1) * 0.5;
-      const r = 1.2 + near * 3.2 + wave * 0.5;
-      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI*2);
-      ctx.fillStyle = near > 0.15 ? lime : dot; ctx.fill();
-      if (near > 0.55) { ctx.lineWidth = 1; ctx.strokeStyle = ink; ctx.stroke(); }
-    }
-    if (!reduce) requestAnimationFrame(draw);
-  }
-  addEventListener('resize', size);
-  document.getElementById('hero').addEventListener('pointermove', e => { const r = cv.getBoundingClientRect(); mx = e.clientX - r.left; my = e.clientY - r.top; if (reduce) draw(); });
-  document.getElementById('hero').addEventListener('pointerleave', () => { mx = my = -999; if (reduce) draw(); });
-  size(); draw();
 })();
