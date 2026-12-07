@@ -13,7 +13,10 @@
     ['audience', '교육 대상'], ['course_title', '과정명'], ['format', '제작 포맷'], ['contact', '담당자'], ['deadline', '희망 납기'],
     ['budget', '예산 범위'], ['reference', '레퍼런스'], ['notes', '상담 메모'], ['track_basis', '기준 판단 근거']];
 
-  try { S.token = sessionStorage.getItem(TK); } catch (e) { S.token = null; }
+  // 로그인: 「이 기기에서 로그인 유지」면 localStorage(30일), 아니면 탭을 닫을 때까지(sessionStorage)
+  try { S.token = localStorage.getItem(TK) || sessionStorage.getItem(TK); } catch (e) { S.token = null; }
+  try { S.myDevId = localStorage.getItem('cl_push_dev'); } catch (e) { S.myDevId = null; }
+  if ('serviceWorker' in navigator) { try { navigator.serviceWorker.register('/admin-sw.js', { scope: '/admin' }).catch(function () {}); } catch (e) { /* */ } }
 
   /* ── 도우미 ── */
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -55,27 +58,30 @@
     app.innerHTML = '<form class="login" id="lf"><h1>견적 검토</h1><p class="muted small">콘텐츠랩스 PM 전용 화면입니다.</p>' +
       (msg ? '<p class="note bad">' + esc(msg) + '</p>' : '') +
       '<label class="field"><span>비밀번호</span><input type="password" name="pw" autocomplete="current-password" required></label>' +
-      '<p style="margin-top:12px"><button class="btn primary" style="width:100%">로그인</button></p>' +
+      '<label class="check small"><input type="checkbox" name="remember"' + (standaloneNow() ? ' checked' : '') + '> 이 기기에서 로그인 유지 (30일)</label>' +
+      '<p style="margin-top:8px"><button class="btn primary" style="width:100%">로그인</button></p>' +
       '<p class="muted small">PM은 ADMIN_PASSWORD, 슈퍼관리자는 SUPER_PASSWORD 값으로 로그인합니다 (견적 서버 Cloudflare Secrets).</p></form>';
     $('#lf input').focus();
     $('#lf').onsubmit = function (e) {
       e.preventDefault();
-      var pw = this.pw.value;
-      api('/api/admin/login', { password: pw }).then(function (j) {
-        S.token = j.token; try { sessionStorage.setItem(TK, j.token); } catch (er) { /* 탭을 닫으면 다시 로그인 */ }
+      var pw = this.pw.value, remember = this.remember.checked;
+      api('/api/admin/login', { password: pw, remember: remember }).then(function (j) {
+        S.token = j.token;
+        try { (remember ? localStorage : sessionStorage).setItem(TK, j.token); (remember ? sessionStorage : localStorage).removeItem(TK); } catch (er) { /* */ }
         shell(); route();
       }).catch(function (er) { loginView(er.message); });
     };
   }
-  function logout() { S.token = null; try { sessionStorage.removeItem(TK); } catch (e) { /* */ } loginView(); }
+  function logout() { S.token = null; try { sessionStorage.removeItem(TK); localStorage.removeItem(TK); } catch (e) { /* */ } loginView(); }
+  function standaloneNow() { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; }
 
   /* ── 틀 ── */
   function shell() {
     app.innerHTML = '<header class="d-top"><a class="brand" href="#">콘텐츠랩스<b>PM</b></a>' +
-      '<nav class="tabs" role="tablist"><button role="tab" data-tab="quotes">견적 검토</button><button role="tab" data-tab="rates">단가 학습</button></nav>' +
+      '<nav class="tabs" role="tablist"><button role="tab" data-tab="quotes">견적 검토</button><button role="tab" data-tab="rates">단가 학습</button><button role="tab" data-tab="notify">알림</button></nav>' +
       '<span class="sp"></span><span class="chip" id="role"></span><button class="btn sm ghost" id="lo">로그아웃</button></header><div id="body"></div>';
     $('#lo').onclick = logout;
-    $$('[data-tab]').forEach(function (b) { b.onclick = function () { location.hash = b.dataset.tab === 'rates' ? '#rates' : '#'; }; });
+    $$('[data-tab]').forEach(function (b) { b.onclick = function () { location.hash = b.dataset.tab === 'quotes' ? '#' : '#' + b.dataset.tab; }; });
   }
   function setTab(t) { S.tab = t; $$('[data-tab]').forEach(function (b) { b.setAttribute('aria-selected', String(b.dataset.tab === t)); }); }
 
@@ -84,6 +90,7 @@
     if (!$('#body')) shell();
     var h = decodeURIComponent(location.hash.replace(/^#/, ''));
     if (h === 'rates') { setTab('rates'); return learnView(); }
+    if (h === 'notify') { setTab('notify'); return notifyView(); }
     setTab('quotes');
     deskView(/^CL-\d{4}-\d{4}$/.test(h) ? h : null);
   }
@@ -589,6 +596,103 @@
       ws['!cols'] = [{ wch: 28 }, { wch: 20 }, { wch: 10 }, { wch: 8 }, { wch: 13 }, { wch: 15 }, { wch: 10 }, { wch: 13 }, { wch: 10 }];
       var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '검토');
       XLSX.writeFile(wb, '검토_' + r.id + '.xlsx');
+    });
+  }
+
+  /* ── 알림 (앱 푸시) ── */
+  var isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  var pushable = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  function deviceGuess() {
+    var u = navigator.userAgent;
+    var d = /iPhone/.test(u) ? '아이폰' : /iPad/.test(u) || (isIOS && !/iPhone/.test(u)) ? '아이패드' : /Android/.test(u) ? '안드로이드 폰' : /Windows/.test(u) ? 'Windows PC' : /Mac/.test(u) ? 'Mac' : '기기';
+    var b = /Edg\//.test(u) ? '엣지' : /SamsungBrowser/.test(u) ? '삼성 인터넷' : /Chrome\//.test(u) ? '크롬' : /Safari\//.test(u) ? '사파리' : /Firefox\//.test(u) ? '파이어폭스' : '';
+    return d + (standalone ? ' 앱' : b ? ' ' + b : '');
+  }
+  function swReg() { return navigator.serviceWorker.register('/admin-sw.js', { scope: '/admin' }); }
+  function keyBytes(b64) { var s = b64.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; var r = atob(s), a = new Uint8Array(r.length); for (var i = 0; i < r.length; i++) a[i] = r.charCodeAt(i); return a; }
+  function mySub() {
+    if (!pushable) return Promise.resolve(null);
+    return navigator.serviceWorker.getRegistration('/admin').then(function (reg) { return reg ? reg.pushManager.getSubscription() : null; }).catch(function () { return null; });
+  }
+  function notifyView(extra) {
+    var body = $('#body');
+    body.innerHTML = '<section class="main" style="max-width:860px;margin:0 auto"><div class="empty">알림 설정을 불러오는 중…</div></section>';
+    Promise.all([api('/api/admin/notify', extra || { op: 'status' }), mySub()]).then(function (r) { drawNotify(r[0], r[1]); })
+      .catch(function (e) { $('.main', body).innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  }
+  function drawNotify(N, sub) {
+    var main = $('#body .main'), mineId = null;
+    var h = '<div class="head"><h1>알림</h1><span class="muted small">견적이 접수되거나 고객이 견적서를 처음 열면 알려 드립니다</span></div>';
+    h += '<div class="card"><h2>메일 알림 <span class="chip ' + (N.mail ? 'issued' : 'revoked') + '">' + (N.mail ? '설정됨' : '설정 안 됨') + '</span></h2>' +
+      '<p class="small muted" style="margin:0">메일이 실패하면 그 견적의 「처리 기록」에 「접수 알림 메일 실패」로 남습니다.</p></div>';
+
+    // 이 기기
+    h += '<div class="card"><h2>이 기기에서 알림 받기</h2><div id="mydev">';
+    if (!pushable) {
+      h += isIOS && !standalone
+        ? '<p class="note warn small" style="margin:0">아이폰·아이패드는 <b>홈 화면에 추가한 앱</b>에서만 알림을 받을 수 있습니다. 아래 「앱으로 설치하기」를 먼저 해 주세요.</p>'
+        : '<p class="note bad small" style="margin:0">이 브라우저는 알림을 지원하지 않습니다. 휴대폰은 크롬(안드로이드)·사파리(아이폰, 홈 화면에 추가) 최신 버전을 써 주세요.</p>';
+    } else if (Notification.permission === 'denied') {
+      h += '<p class="note bad small" style="margin:0">이 기기에서 알림이 <b>차단</b>되어 있습니다. 휴대폰 설정 → 알림(또는 브라우저 사이트 설정)에서 contentlabs.co.kr 알림을 허용한 뒤 다시 열어 주세요.</p>';
+    } else {
+      h += '<div class="row"><input type="text" id="devname" maxlength="40" value="' + esc(deviceGuess()) + '" style="flex:1;min-width:200px" aria-label="기기 이름"><button class="btn lime" id="pushon">이 기기에서 알림 받기</button></div>' +
+        '<p class="small muted" style="margin:6px 0 0">누르면 알림 허용 창이 뜹니다. <b>허용</b>을 눌러 주세요. 등록되면 바로 환영 알림이 옵니다.</p>';
+    }
+    h += '</div></div>';
+
+    // 등록된 기기
+    h += '<div class="card"><h2>알림 받는 기기 <span class="chip">' + N.devices.length + '</span><span class="sp"></span>' + (N.devices.length ? '<button class="btn sm" id="pushtest">모든 기기에 테스트 알림</button>' : '') + '</h2>';
+    if (!N.devices.length) h += '<p class="note warn small" style="margin:0">아직 등록된 기기가 없습니다. 휴대폰에서 이 화면을 열어 위 버튼을 눌러 주세요.</p>';
+    else h += '<table class="t"><thead><tr><th>기기</th><th>등록</th><th></th></tr></thead><tbody>' + N.devices.map(function (d) {
+      return '<tr data-dev="' + esc(d.id) + '"><td>' + esc(d.name) + ' <span class="mine-tag"></span></td><td class="small muted">' + esc(t16(d.at)) + '</td><td class="r"><button class="btn sm ghost danger" data-rmdev="' + esc(d.id) + '">해제</button></td></tr>';
+    }).join('') + '</tbody></table>';
+    if (N.sent != null) h += '<p class="note ' + (N.sent ? 'ok' : 'bad') + ' small" style="margin-top:10px">' + (N.sent ? N.sent + '대에 테스트 알림을 보냈습니다.' : '보내지 못했습니다: ' + esc((N.errors || []).join(', '))) + '</p>';
+    h += '</div>';
+
+    // 설치 안내
+    h += '<div class="card"><h2>앱으로 설치하기</h2>' + (standalone ? '<p class="note ok small" style="margin:0">✓ 지금 앱으로 열려 있습니다.</p>' :
+      '<ul class="small" style="margin:0;padding-left:18px;line-height:1.9">' +
+      '<li><b>아이폰(사파리)</b>: 아래쪽 <b>공유</b> 버튼(네모에 위 화살표) → <b>홈 화면에 추가</b> → 추가. 그다음 홈 화면의 「CL 견적」 아이콘으로 열어 로그인하고 「이 기기에서 알림 받기」를 누릅니다.</li>' +
+      '<li><b>안드로이드(크롬)</b>: 오른쪽 위 <b>⋮</b> → <b>앱 설치</b>(또는 홈 화면에 추가). 안드로이드는 설치하지 않아도 알림을 받을 수 있습니다.</li>' +
+      '<li><b>PC(크롬·엣지)</b>: 주소창 오른쪽의 설치 아이콘을 누르면 작업 표시줄 앱으로 쓸 수 있습니다.</li></ul>') +
+      '<p class="small muted" style="margin:8px 0 0">알림에는 견적번호·기관명·과정명·금액만 나오고, 고객 이름·연락처는 나오지 않습니다.</p></div>';
+    main.innerHTML = h;
+
+    if (sub) {                               // 이 기기가 이미 등록돼 있으면 표시
+      var found = false;
+      $$('[data-dev]').forEach(function (tr) { if (tr.dataset.dev === S.myDevId) { $('.mine-tag', tr).innerHTML = '<span class="chip issued">이 기기</span>'; found = true; } });
+      if (found && $('#mydev')) $('#mydev').innerHTML = '<p class="note ok small" style="margin:0">✓ 이 기기는 알림을 받고 있습니다.</p>';
+    }
+    if ($('#pushon')) $('#pushon').onclick = function () {
+      var b = this; b.disabled = true;
+      var name = $('#devname').value.trim();
+      Notification.requestPermission().then(function (p) {
+        if (p !== 'granted') throw new Error('알림을 허용해야 받을 수 있습니다.');
+        return swReg().then(function () { return navigator.serviceWorker.ready; });
+      }).then(function (reg) {
+        return reg.pushManager.getSubscription().then(function (old) {
+          return old || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(N.publicKey) });
+        });
+      }).then(function (subscription) {
+        return api('/api/admin/notify', { op: 'subscribe', name: name, subscription: subscription.toJSON() });
+      }).then(function (r) {
+        S.myDevId = r.id; try { localStorage.setItem('cl_push_dev', r.id); } catch (e) { /* */ }
+        toast(r.welcome === 'ok' ? '등록했습니다. 환영 알림을 확인해 주세요.' : '등록했지만 환영 알림을 보내지 못했습니다: ' + r.welcome);
+        notifyView();
+      }).catch(function (e) { b.disabled = false; fail(e); });
+    };
+    if ($('#pushtest')) $('#pushtest').onclick = function () { notifyView({ op: 'test' }); };
+    $$('[data-rmdev]').forEach(function (b) {
+      b.onclick = function () {
+        var id = b.dataset.rmdev;
+        confirmBox('이 기기 알림을 해제할까요?', '이 기기로는 더 이상 견적 알림이 오지 않습니다.', '해제').then(function (ok) {
+          if (!ok) return;
+          var p = Promise.resolve();
+          if (id === S.myDevId) p = mySub().then(function (s) { return s && s.unsubscribe(); }).catch(function () {});
+          p.then(function () { notifyView({ op: 'remove', id: id }); });
+        });
+      };
     });
   }
 

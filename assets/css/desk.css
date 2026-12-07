@@ -185,3 +185,11 @@ details summary{cursor:pointer;color:var(--muted);font-size:14px}
 .contact a:hover{text-decoration:underline}
 input[type=tel]{width:100%;min-height:38px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
 input[type=tel]:focus{outline:2px solid var(--lime);outline-offset:1px}
+/* 휴대폰: 위쪽 탭이 글자마다 줄바꿈되지 않게 — 탭을 둘째 줄로, 넘치면 가로로 밀기 */
+.tabs button{white-space:nowrap}
+@media (max-width:640px){
+  .d-top{flex-wrap:wrap;row-gap:6px;padding-top:max(10px,env(safe-area-inset-top))}
+  .d-top .tabs{order:3;width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+}
+/* 앱(홈 화면)으로 열었을 때 아이폰 상단 상태 표시줄 영역 */
+@media (display-mode: standalone){ .d-top{padding-top:max(12px,env(safe-area-inset-top))} }
