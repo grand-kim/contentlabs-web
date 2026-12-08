@@ -34,6 +34,6 @@ window.CL_CONFIG = {
     naver: 'contentlabs',
     tistory: 'contentlabs',
     count: 3,
-    categories: ['포트폴리오', '이러닝 제작가이드', 'AI 에듀테크']   // 네이버 · 네이버 · 티스토리
+    categories: ['포트폴리오', '이러닝 가이드', 'AI 에듀테크']   // 네이버 · 티스토리 · 티스토리 (2026-12-08: 네이버는 포트폴리오만)
   }
 };
